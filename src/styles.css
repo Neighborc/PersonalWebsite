@@ -456,3 +456,8 @@ footer {
   nav { padding: 1rem 1.25rem; }
   .nav-links { gap: 1.25rem; }
 }
+
+/* Result figures: show the whole chart instead of cropping it */
+.project-card-media--figure { background: #fff; }
+.project-card-media--figure img { object-fit: contain; padding: 6px; }
+.project-card:hover .project-card-media--figure img { transform: none; }
