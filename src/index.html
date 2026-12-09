@@ -232,16 +232,21 @@
           <p class="project-year">2026</p>
           <h3>Biomedical LLM Fine-Tune, Calibrated</h3>
           <p>
-            QLoRA fine-tune of Qwen2.5-7B on biomedical QA, on one 16 GB GPU. On held-out MedQA-USMLE: accuracy 58.6% → 62.5% and calibration error about 6× lower (ECE 0.364 → 0.059).
+            QLoRA fine-tune of Qwen2.5-7B on biomedical QA, on one 16 GB GPU. On held-out MedQA-USMLE: accuracy 58.6% → 62.5% (95% CI +1.9 to +6.1 pts, p ≈ 0.0005), and well-calibrated out of the box, checked against a temperature-scaling baseline.
           </p>
           <div class="skill-tags">
             <span class="tag">QLoRA</span>
             <span class="tag">LLM Evaluation</span>
             <span class="tag">Biomedical NLP</span>
           </div>
-          <a href="https://github.com/Neighborc/domain-llm-qlora" class="project-link" target="_blank" rel="noopener">
-            View on GitHub →
-          </a>
+          <div class="project-links">
+            <a href="https://github.com/Neighborc/domain-llm-qlora" class="project-link" target="_blank" rel="noopener">
+              View on GitHub →
+            </a>
+            <a href="writing/medical-llm-qlora.html" class="project-link project-link--secondary">
+              Read the write-up →
+            </a>
+          </div>
         </div>
       </div>
 
