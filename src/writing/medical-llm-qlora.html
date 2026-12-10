@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fine-Tuning a 7B Medical LLM on One 16 GB GPU — and the VRAM Trap Nobody Warns You About — Chris Neighbor</title>
+  <meta name="description" content="Fine-tuning Qwen2.5-7B on biomedical QA on one 16 GB GPU: +3.9 points on held-out MedQA (95% CI +1.9 to +6.1), and an honest look at what the calibration gain does and doesn&#x27;t mean." />
+  <meta property="og:title" content="Fine-Tuning a 7B Medical LLM on One 16 GB GPU — and the VRAM Trap Nobody Warns You About" />
+  <meta property="og:description" content="Fine-tuning Qwen2.5-7B on biomedical QA on one 16 GB GPU: +3.9 points on held-out MedQA (95% CI +1.9 to +6.1), and an honest look at what the calibration gain does and doesn&#x27;t mean." />
+  <meta property="og:type" content="article" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../index.html#about">About</a>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="article">
+    <p class="section-eyebrow">Writing · 2026-12-08</p>
+    <h1 class="article-title">Fine-Tuning a 7B Medical LLM on One 16 GB GPU — and the VRAM Trap Nobody Warns You About</h1>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/domain-llm-qlora" class="project-link" target="_blank" rel="noopener">Code &amp; results on GitHub →</a>
+      <a href="../index.html#projects" class="project-link project-link--secondary">All projects →</a>
+    </div>
+    <article class="article-body">
+<p><em>How I QLoRA-tuned Qwen2.5-7B on biomedical QA on a single consumer card, pushed held-out USMLE accuracy up ~4 points (95% CI +1.9 to +6.1), got a model that's well-calibrated out of the box — and spent an afternoon chasing a crash that had nothing to do with the code.</em></p>
+<hr />
+<p>The pitch for QLoRA is seductive: take a 7-billion-parameter model, quantize the frozen base to 4 bits, train a small stack of low-rank adapters on top, and fine-tune a real LLM on the kind of GPU you can buy at a retail store. No cluster, no cloud bill, no eight-way A100 box.</p>
+<p>That pitch is true. It's just not the whole story. The part the tutorials skip is that "fits in 16 GB" and "trains to completion in 16 GB" are two different claims, and the gap between them is where I lost an afternoon.</p>
+<p>This is a writeup of a portfolio project: fine-tuning <code>Qwen2.5-7B-Instruct</code> on a biomedical QA mix and then <strong>testing</strong>, on a different-source benchmark and with a significance test, whether the fine-tune actually beat the base model. The headline result is good. But the most useful thing I learned wasn't in the results table. It was in the crash log.</p>
+<h2>The setup</h2>
+<p>The goal was deliberately unglamorous: not "build a medical chatbot," but demonstrate the single most-requested applied-scientist skill — take an open foundation model, fine-tune it on a domain task, and rigorously measure whether it helped.</p>
+<p>The recipe:</p>
+<ul>
+<li><strong>Base:</strong> <code>Qwen2.5-7B-Instruct</code> (Apache-2.0, strong instruction-following out of the box).</li>
+<li><strong>Method:</strong> QLoRA — 4-bit NF4 quantized base via bitsandbytes, LoRA adapters (r=16, α=32) on all linear modules via PEFT, trained with TRL's <code>SFTTrainer</code>.</li>
+<li><strong>Train mix:</strong> MedMCQA + PubMedQA, chat-formatted.</li>
+<li><strong>Held-out eval:</strong> MedQA-USMLE — deliberately a <em>different source</em> from the training data, so an improvement can't come from memorizing the test questions.</li>
+<li><strong>Hardware:</strong> one RTX 5070 Ti, 16 GB, Blackwell architecture, running <strong>natively on Windows</strong> with PyTorch cu128. No WSL2, no Linux box.</li>
+</ul>
+<p>That last line matters more than it looks. Most of the QLoRA ecosystem quietly assumes Linux — Unsloth, the fast/low-VRAM option everyone reaches for, depends on Triton, which is Linux-first. I wanted to know if the plain <code>bitsandbytes + peft + trl</code> path worked natively on a brand-new Blackwell card on Windows. It does. But Windows has its own way of punishing you, which brings us to the trap.</p>
+<h2>The wall</h2>
+<p>The first real training run crashed at <strong>step 77</strong>.</p>
+<p>Not with an out-of-memory error. Not with a Python traceback. The process just died — exit code 127, no stack, nothing to grep for. If it had OOM'd cleanly I'd have known exactly what to do. Instead I got a silent execution and a config that had looked completely reasonable:</p>
+<pre><code class="language-yaml">per_device_train_batch_size: 2
+gradient_accumulation_steps: 8   # effective batch 16
+optim: adamw_8bit
+</code></pre>
+<p>The GPU memory told a stranger story. I'd been watching VRAM the whole time, and it never spiked. It sat flat around 10 GB, well under the 16 GB ceiling, right up until the crash. By every gauge I was trusting, there was plenty of headroom.</p>
+<p>The tell was somewhere else entirely: <strong>step time</strong>. The first ~15 steps ran at a healthy 2.7 seconds each. Then, with no change in the code and no visible change in VRAM, they started slowing down — 12 seconds, then 20, then 24 seconds per step, degrading steadily until the whole thing fell over.</p>
+<p>Flat VRAM. Collapsing throughput. That combination is the signature of a specific, Windows-specific failure mode, and once you've seen it once you never misread it again.</p>
+<h2>What was actually happening</h2>
+<p>On Windows, the WDDM display driver model lets CUDA allocations silently overflow out of dedicated VRAM and into <strong>shared system memory</strong> — a slice of your regular RAM that the GPU can address over the PCIe bus. On Linux this generally doesn't happen; you ask for more VRAM than exists and you get a clean OOM. On Windows, the allocation <em>succeeds</em>. The driver just quietly puts the spillover in RAM and lets the GPU reach across the bus for it every time it's touched.</p>
+<p>Which is why my VRAM gauge looked fine. The memory pressure was real, but it wasn't landing in the pool I was watching — it was landing in system RAM, and the GPU was now doing part of its work over a link that's an order of magnitude slower than local memory. That's the 2.7s → 24s slide. It wasn't a compute problem. It was every activation tensor that spilled over quietly turning into a PCIe round-trip, until something in the native CUDA/bitsandbytes layer finally choked and took the process down without the courtesy of a traceback.</p>
+<p>The batch size was the culprit. At <code>batch_size=2</code>, peak activation memory during the backward pass was just barely over the line — invisible at rest, fatal under load.</p>
+<h3>The thing that <em>didn't</em> fix it</h3>
+<p>Before I found the real fix, I did what everyone does: I reached for the magic environment variable.</p>
+<pre><code>PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True
+</code></pre>
+<p>This is the standard "reduce fragmentation, fit more in VRAM" incantation you'll find in a hundred Stack Overflow answers. On this build it does nothing at all. The log says so, out loud:</p>
+<pre><code>expandable_segments not supported on this platform
+</code></pre>
+<p>PyTorch parses the flag, tells you it can't honor it on this cu128/Blackwell/Windows combination, and ignores it. If I hadn't read the log carefully I'd have "fixed" the problem with a setting that was a no-op and drawn exactly the wrong conclusion. Lesson: when a tuning flag matters, confirm it's actually in effect. Don't assume.</p>
+<h3>The fix that did work</h3>
+<p>The real lever was batch size, and the canonical QLoRA optimizer:</p>
+<pre><code class="language-yaml">per_device_train_batch_size: 1        # keep peak activation memory in VRAM
+gradient_accumulation_steps: 16       # same effective batch of 16
+optim: paged_adamw_8bit               # page optimizer state to CPU on spikes
+</code></pre>
+<p>Two changes, one idea: never let a single forward/backward pass ask for more than the card physically has.</p>
+<p>Dropping to <code>batch_size=1</code> halves peak activation memory; I hold the <em>effective</em> batch at 16 by accumulating gradients over 16 micro-steps instead of 8, so the optimization math is unchanged. And <code>paged_adamw_8bit</code> gives the optimizer a pressure-release valve — on a momentary spike it pages optimizer state out to CPU rather than forcing a spill. Together they keep VRAM pinned flat at ~10.4 GB with ~6 GB of genuine headroom, for the entire run. No slowdown, no spill, clean exit.</p>
+<p>The full run: <strong>1,200 steps in about 1 hour 45 minutes.</strong> On a card that costs less than a month of the equivalent cloud instance.</p>
+<h2>The results</h2>
+<p>Evaluation was the actual point of the project, so it got the same rigor as the training. I scored both the base and tuned models on the full 1,273-item MedQA-USMLE test set, 0-shot, by reading the next-token probability the model assigned to each answer letter {A, B, C, D} — no brittle string parsing, no partial-credit fudging.</p>
+<table>
+<thead>
+<tr>
+<th>Model</th>
+<th>Accuracy</th>
+<th>ECE (calibration)</th>
+<th>Format-compliant</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Base — Qwen2.5-7B-Instruct</td>
+<td>58.60%</td>
+<td>0.364</td>
+<td>0.999</td>
+</tr>
+<tr>
+<td><strong>+ Biomedical QLoRA</strong></td>
+<td><strong>62.53%</strong></td>
+<td><strong>0.059</strong></td>
+<td>1.000</td>
+</tr>
+<tr>
+<td><strong>Δ</strong></td>
+<td><strong>+3.93 pts</strong></td>
+<td><strong>−0.305</strong></td>
+<td>—</td>
+</tr>
+</tbody>
+</table>
+<p>Nearly four points of accuracy on a held-out, different-source medical licensing benchmark, from an afternoon of training on a consumer GPU. I'll take it.</p>
+<p>But the accuracy delta is not the most interesting number in that table. <strong>ECE is.</strong></p>
+<h3>The calibration story</h3>
+<p>ECE — Expected Calibration Error — measures whether a model's confidence means anything. A well-calibrated model that says "90% sure" is right about 90% of the time. The base Qwen model was <em>badly</em> overconfident: ECE of 0.364 means its stated confidence and its actual accuracy were wildly out of sync. Its average confidence was 95%, and it was wrong about 41% of the time.</p>
+<p>Fine-tuning cut that to <strong>0.059</strong>. The tuned model's confidence now closely tracks its real accuracy. In a medical setting, where "how sure are you?" is arguably a more important question than "what's your answer?", that matters: it's the difference between a model you can put a threshold on and one you can't.</p>
+<p>Here's what that looks like. The base model's reliability curve sits far below the diagonal (overconfident everywhere); the tuned model hugs it:</p>
+<p><img alt="Reliability diagram" src="../assets/images/writing/medical-llm-qlora/reliability.png" /></p>
+<p>And the confidence histogram tells the same story from another angle — the base model piles nearly everything at 0.9–1.0 regardless of whether it's right, while the tuned model spreads its confidence out to match reality:</p>
+<p><img alt="Confidence histogram" src="../assets/images/writing/medical-llm-qlora/confidence_hist.png" /></p>
+<p>Then I tried to knock my own result down. The standard fix for an overconfident model is <strong>temperature scaling</strong>: divide the logits by one number, fitted on held-out data. I fitted a temperature on half the test items and scored the other half. The <em>base</em> model's ECE dropped from 0.364 to <strong>0.044</strong>, about as good as the fine-tune's.</p>
+<p>So the honest version of the calibration story is narrower than "fine-tuning made it 6× better calibrated." Almost all of the base model's miscalibration was a single-knob problem. What the fine-tune buys you is calibration <strong>out of the box</strong>, without a post-hoc step or a labelled calibration set. That's still useful, but it's a different claim, and the one I can defend. (Temperature never changes which answer wins, so the accuracy gain is untouched.)</p>
+<h3>The part where I don't oversell it</h3>
+<p>Aggregate numbers hide churn, so I looked at every item that changed. Of the 1,273 questions, the fine-tune <strong>fixed 125</strong> (base wrong → tuned right) and <strong>broke 75</strong> (base right → tuned wrong). Net +50, which is exactly the +3.93 points. A paired bootstrap puts the 95% interval at <strong>+1.9 to +6.1 points</strong>, and an exact McNemar test on those 125-vs-75 discordant items gives <strong>p ≈ 0.0005</strong>, so the gain is not test-set noise. (It's one training run with one seed, so it says nothing about run-to-run variance.) But it's not a free lunch. The tune genuinely regressed on 75 questions the base model had gotten right.</p>
+<p>That's worth saying out loud, because it's the kind of thing an aggregate accuracy number is designed to hide. A resume line that reads "improved accuracy by 4 points" is true; "improved 125, regressed 75" is <em>more</em> true, and it's the version an applied scientist should be able to defend. I kept a handful of both wins and regressions as qualitative examples in the writeup, because the failures are where you actually learn what the fine-tune changed.</p>
+<p>And the contamination check, because a held-out benchmark only counts if it's actually held out: the 13-gram overlap between the 41k-item training mix and the MedQA-USMLE test set was <strong>0.0463%</strong>. Negligible. That rules out verbatim leakage from my training data. It can't rule out paraphrases, or MedQA sitting somewhere in Qwen's own pretraining data, though that would flatter the base and tuned models equally.</p>
+<h2>What I'd tell my past self</h2>
+<p>Three things I'll carry into the next run:</p>
+<ol>
+<li>
+<p><strong>On Windows, watch step time, not just VRAM.</strong> A memory problem can hide as a <em>speed</em> problem, because the driver would rather quietly borrow system RAM than fail honestly. Flat VRAM plus collapsing throughput = you're spilling over PCIe. That single diagnostic pattern was worth more than any tutorial.</p>
+</li>
+<li>
+<p><strong>Batch size is the real VRAM lever — not the magic env var.</strong> <code>expandable_segments:True</code> is cargo-culted everywhere and was a silent no-op on my platform. <code>batch_size=1</code> with gradient accumulation kept the math identical and the memory honest. When a flag is supposed to matter, verify it's actually in effect.</p>
+</li>
+<li>
+<p><strong>Evaluate like you're going to be cross-examined.</strong> Held-out and different-source. Report the regressions, not just the wins. Put a confidence interval on the delta. Run the contamination check <em>before</em> you believe your own headline. Calibration, not just accuracy, and then compare it against the cheapest baseline that could explain it away. The training is the easy 20%; the credible measurement is the other 80%, and it's the part that separates "I ran a fine-tune" from "I can tell you whether it worked and why."</p>
+</li>
+</ol>
+<p>The whole thing — data prep, training, eval harness, calibration analysis, and the plots above — is a reproducible pipeline that runs end to end on one 16 GB card. Not because the hardware constraint was the point, but because working <em>inside</em> a real constraint is where the actual engineering lives.</p>
+<hr />
+<p><em>Base 58.60% → tuned 62.53% (Δ +3.93 pts, 95% CI +1.9 to +6.1, McNemar p ≈ 0.0005) on held-out MedQA-USMLE; ECE 0.364 → 0.059 (temperature-scaled base: 0.044). Qwen2.5-7B-Instruct, QLoRA (r=16), one RTX 5070 Ti (16 GB), native Windows. Full harness, per-item transitions, and qualitative error analysis in the <a href="https://github.com/Neighborc/domain-llm-qlora/blob/mainline/eval/results/results.md">results writeup</a>.</em></p>
+    </article>
+  </main>
+
+  <footer>
+    <p>Built with HTML &amp; CSS · Hosted on AWS S3 + CloudFront · IaC with Terraform</p>
+  </footer>
+</body>
+</html>
