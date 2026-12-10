@@ -250,25 +250,29 @@
         </div>
       </div>
 
-      <!-- neural-spike-dsp: remove "hidden" when that repo is public -->
-      <div class="project-card" hidden>
+      <div class="project-card">
         <div class="project-card-media project-card-media--figure">
-          <img src="assets/images/projects/spike-detection.png" alt="Spike detection F1 versus SNR for several detectors" loading="lazy" />
+          <img src="assets/images/projects/spike-detection.png" alt="Spike detection F1 versus SNR for threshold, NEO, matched-filter and CNN detectors, with 95% confidence intervals" loading="lazy" />
         </div>
         <div class="project-card-body">
           <p class="project-year">2026</p>
           <h3>Neural Spike Detection &amp; Compression</h3>
           <p>
-            Spike detectors (threshold, Teager/NEO, matched filter, CNN) benchmarked against synthetic ground truth across SNR, plus a lossless codec on real Neuralink N1 recordings and spike sorting scored by adjusted Rand index.
+            On-chip-style spike detection, compression and sorting, scored against ground truth with held-out thresholds and 95% CIs over 10 seeds. At SNR 2.5 a plain threshold comes within 0.02 F1 of an oracle matched filter at ~1/166 of its energy proxy, and a lightweight codec lifts lossless compression of Neuralink N1 data from 1.48&times; to 2.07&times; across all 743 recordings.
           </p>
           <div class="skill-tags">
             <span class="tag">DSP</span>
             <span class="tag">Neural Data</span>
             <span class="tag">Benchmarking</span>
           </div>
-          <a href="https://github.com/Neighborc/neural-spike-dsp" class="project-link" target="_blank" rel="noopener">
-            View on GitHub →
-          </a>
+          <div class="project-links">
+            <a href="https://github.com/Neighborc/neural-spike-dsp" class="project-link" target="_blank" rel="noopener">
+              View on GitHub →
+            </a>
+            <a href="writing/neural-spike-dsp.html" class="project-link project-link--secondary">
+              Read the write-up →
+            </a>
+          </div>
         </div>
       </div>
 

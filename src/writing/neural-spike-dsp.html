@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Squeezing a brain-implant&#x27;s signal chain onto a chip — honestly — Chris Neighbor</title>
+  <meta name="description" content="Spike detection, compression and sorting for intracortical recordings, benchmarked against ground truth with held-out thresholds and confidence intervals." />
+  <meta property="og:title" content="Squeezing a brain-implant&#x27;s signal chain onto a chip — honestly" />
+  <meta property="og:description" content="Spike detection, compression and sorting for intracortical recordings, benchmarked against ground truth with held-out thresholds and confidence intervals." />
+  <meta property="og:type" content="article" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../styles.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../index.html#about">About</a>
+      <a href="../index.html#projects">Projects</a>
+      <a href="../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="article">
+    <p class="section-eyebrow">Writing · 2026-12-09</p>
+    <h1 class="article-title">Squeezing a brain-implant&#x27;s signal chain onto a chip — honestly</h1>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/neural-spike-dsp" class="project-link" target="_blank" rel="noopener">Code &amp; results on GitHub →</a>
+      <a href="../index.html#projects" class="project-link project-link--secondary">All projects →</a>
+    </div>
+    <article class="article-body">
+<p><em>An intracortical neural-DSP project: spike detection, compression, and
+sorting, benchmarked against ground truth, with held-out thresholds and error bars.</em></p>
+<hr />
+<p>An intracortical brain–computer interface like Neuralink's N1 records from hundreds
+to thousands of electrodes, each sampling at ~20–30 kHz. That is far more data than
+you can stream off a sealed implant on a tiny power budget, so the chip itself has to
+do the first stages of signal processing: <strong>find the spikes, compress what's left,
+and ideally tell the neurons apart</strong> — all in a few operations per sample.</p>
+<p>I built a compact, honest benchmark of that on-chip signal chain. "Honest" is the
+whole point: every accuracy number is measured against ground truth where it exists,
+with thresholds tuned on separate recordings and a 95% confidence interval over 10
+held-out seeds; every lossless codec is verified sample-for-sample on the real data;
+and no lossy compression ratio is quoted without its fidelity cost. The result is three tracks — <strong>detection, compression, sorting</strong> — and
+a recurring lesson that on-chip, <em>cheap-and-good usually beats fancy</em>.</p>
+<p>Everything runs on CPU. Code, figures, and a reproducible local report are in the repo.</p>
+<h2>Track A — finding the spikes, and what they cost</h2>
+<p>I benchmarked three classic detectors on a 300–3000 Hz band-passed signal against a
+synthetic generator with known spike times: a robust amplitude <strong>threshold</strong> (MAD),
+the <strong>nonlinear energy operator (NEO)</strong>, and a <strong>matched filter</strong>. A detection counts
+if it lands within ±0.5 ms of a true spike. Each detector's threshold is tuned per SNR
+on three separate recordings, then frozen and scored on ten others, so no number is
+tuned on the data it is reported on. (Tuning on the test data instead would have
+inflated F1 by at most 0.01. Small, but it's the right protocol.)</p>
+<p><img alt="Detection F1 vs SNR" src="../assets/images/writing/neural-spike-dsp/detection_sweep.png" /></p>
+<p>By SNR 4 everything reaches F1 0.95–0.98. The interesting regime is low SNR, where the
+<strong>matched filter wins</strong> (F1 0.70 at SNR 1.5 vs 0.57 for threshold, 0.37 for NEO). That's
+no surprise: I hand it the true template of one unit, which a real system would have to
+estimate, so treat it as an upper reference. From SNR 3 up, plain thresholding is as
+good or better. And "optimal" is not free.</p>
+<p>I added a per-sample <strong>operation count and a first-order energy proxy</strong> (an <code>n</code>-bit
+multiplier costs ~<code>n²</code>, an adder ~<code>n</code>) to put accuracy on a compute axis:</p>
+<p><img alt="Accuracy vs compute" src="../assets/images/writing/neural-spike-dsp/cost.png" /></p>
+<table>
+<thead>
+<tr>
+<th>detector</th>
+<th style="text-align: right;">ops/sample</th>
+<th style="text-align: right;">energy @10-bit</th>
+<th style="text-align: right;">F1 @ SNR 2.5</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>threshold</td>
+<td style="text-align: right;">2</td>
+<td style="text-align: right;">20</td>
+<td style="text-align: right;">0.903</td>
+</tr>
+<tr>
+<td>NEO</td>
+<td style="text-align: right;">6</td>
+<td style="text-align: right;">240</td>
+<td style="text-align: right;">0.731</td>
+</tr>
+<tr>
+<td>matched (K=30)</td>
+<td style="text-align: right;">61</td>
+<td style="text-align: right;">3310</td>
+<td style="text-align: right;">0.921</td>
+</tr>
+<tr>
+<td>learned CNN</td>
+<td style="text-align: right;">360</td>
+<td style="text-align: right;">12240</td>
+<td style="text-align: right;">0.894</td>
+</tr>
+</tbody>
+</table>
+<p>(F1 is the mean over 10 held-out seeds; every 95% CI here is ±0.007 or tighter.)</p>
+<p>The matched filter costs <strong>~166× the energy</strong> of MAD thresholding for a few points of
+low-SNR F1. On a well-filtered signal, plain thresholding is a shockingly strong,
+nearly-free baseline. And because a <strong>fixed-point NEO holds its F1 flat from 16-bit
+down to 6-bit</strong> (0.72 at SNR 2.5), you can run it at 6 bits for ~1/6 the energy proxy
+of 16 bits with no accuracy loss; at 4 bits it starts to slip (0.69). That's the
+accuracy-vs-bit-width curve that decides silicon area.</p>
+<p>I also trained a tiny <strong>1-D CNN</strong> (PyTorch, optional) on recordings from other seeds,
+never handed the template. It beats threshold and NEO at low SNR (0.62 vs 0.57 and 0.37
+at SNR 1.5) but stays below the matched filter, and it's the <strong>costliest detector of
+all</strong> (~4× the matched filter's energy). One caveat: its training data comes from the
+same generator, with the same waveform family, so this is in-distribution
+generalisation. Honest takeaway: on clean synthetic data, learning doesn't pay for its
+compute. Whether it does on messy real data is an open question this repo doesn't answer.
+I didn't tune it to manufacture a win; that would just overfit the generator.</p>
+<h2>Track B — how small can it get?</h2>
+<p>The N1 recordings hold a genuinely surprising fact: they're effectively <strong>~10-bit</strong>.
+A 25-file sample uses only ~1,000 distinct values of the 16-bit range, and ~71% of
+first differences are exact multiples of 64. Lossless compression tops out around
+<strong>3×</strong>: the order-0 entropy of the predictor residual is 2.98×, and bz2, which also
+exploits context, reaches 3.28×. Nothing I tried gets near Neuralink's 200× challenge
+target losslessly, and with ~10 bits of content per 16-bit sample, I don't think any
+lossless codec could.</p>
+<p><img alt="Compression: lossless ceiling and lossy trade-off" src="../assets/images/writing/neural-spike-dsp/compression.png" /></p>
+<p>The on-chip-friendly codec is a predictor + Rice coder. Plain Rice underperforms
+(1.51×) because it assumes smooth geometric residuals, not quantised ones. The obvious
+fix — strip the common factor of 64 per block — <em>fails</em>, because the ~29% of off-grid
+residuals aren't rare: every block has one, so the block GCD collapses to 1. Splitting
+each residual as <code>r = 64·q + m</code> and coding the two planes separately (Rice on the
+coarse <code>q</code>, a 1-bit flag plus a 6-bit exception on the fine <code>m</code>) sidesteps that and
+<strong>lifts the lightweight codec from 1.51× to 2.17×</strong> on the benchmark subset, with no
+entropy coder. Across all 743 files it's 1.48× → 2.07× pooled (per-file IQR 2.02–2.16×).
+Both codecs are round-tripped on every benchmark sample: decode equals input exactly,
+and the emitted bytes match the bit counts behind the ratios.</p>
+<p>200× is only reachable <em>lossily</em>, by keeping detected-spike snippets and discarding
+the sub-threshold signal. On the benchmark subset that gives 33–144×, while keeping
+only 14–23% of the spike-band energy. The ratio is really a function of how many spikes
+a file has: across all 743 files the 1 ms / 6-bit setting ranges from 127× to 1,612×
+(interquartile range). So I read it as a design point, not a score. The honest design
+point for an implant: a cheap lossless codec (Rice, not BWT-heavy bz2) plus lossy spike
+extraction, with fidelity judged by whatever the downstream decoder needs.</p>
+<h2>Track C — telling the neurons apart</h2>
+<p>Sorting clusters detected spikes into putative neurons. Mine aligns each spike by
+cross-correlation, reduces the waveform with PCA, and clusters with k-means (plus one
+noise-absorbing cluster), scored by <strong>adjusted Rand index (ARI)</strong> against ground truth.</p>
+<p><img alt="Sorting ARI vs SNR" src="../assets/images/writing/neural-spike-dsp/sorting_sweep.png" /></p>
+<p>Averaged over 10 seeds, it reaches <strong>ARI 0.82 ± 0.05 at SNR 4 for three well-separated
+units</strong> (0.94 for two, 0.82 for four) and falls toward chance by SNR 1.5. The units are
+shape-distinct by construction, and the sorter is told how many there are. Two non-obvious lessons fell out of this: aligning
+to a local minimum makes the pick hop between lobes of a spike and scrambles a neuron's
+waveforms (fixed by cross-correlation alignment), and <strong>detector false positives
+corrupt unsupervised clusters</strong> — an extra noise cluster and a stricter threshold fix it.</p>
+<p><img alt="PCA clusters and confusion matrix" src="../assets/images/writing/neural-spike-dsp/sorting_detail.png" /></p>
+<p>Because a benchmark that grades its own homework is suspect, I re-ran the sorter on
+<strong>independent ground truth from SpikeInterface</strong> (a different simulator) and got
+<strong>ARI 0.90 ± 0.01 at SNR 6</strong> (0.82 at SNR 4), consistent with synthetic. A nice twist emerged: on a single channel,
+SpikeInterface's units differ in <em>amplitude</em>, not shape — the single-electrode reality
+— so the sorter separates them by amplitude there, versus by shape on my synthetic
+data. Reaching ~0.8 at SNR 4 in <em>both</em> regimes is reassuring, though both are still
+simulators: I haven't scored the sorter on a labelled real recording.</p>
+<p><img alt="SpikeInterface vs synthetic" src="../assets/images/writing/neural-spike-dsp/si_sorting.png" /></p>
+<p>Finally, I ran the whole pipeline on a <strong>real Neuropixels recording</strong> — a 60-second
+slice streamed from DANDI without downloading the full 25 GB file. On a real cortical
+channel it detects ~1240 spikes (~21 Hz) that sort into ~3 putative units by amplitude
+and shape (mean troughs ≈ −134 / −52 / −33 µV). A single electrode has no ground truth,
+so this is illustrative — but it shows the pipeline runs end-to-end on real cortex.</p>
+<p><img alt="Real Neuropixels sorting" src="../assets/images/writing/neural-spike-dsp/real_sorting.png" /></p>
+<h2>What I'd want a reviewer to take away</h2>
+<ul>
+<li><strong>The accuracy/compute trade-off is the real story on-chip.</strong> A matched filter or a
+  CNN buys a little low-SNR accuracy for one to two orders of magnitude more energy;
+  a 6-bit NEO or a plain threshold gets most of the way for almost nothing.</li>
+<li><strong>Know your data before you optimize.</strong> The N1 data is ~10-bit; chasing lossless
+  ratios far past ~3× is chasing something the data doesn't have. The win was structural (the
+  64-split), not a bigger hammer.</li>
+<li><strong>Validate against something you didn't build.</strong> Synthetic → SpikeInterface → real
+  Neuropixels, each a step further from my own assumptions.</li>
+</ul>
+<p>The methods here are deliberately classical and lightweight — the counterpart to the
+flashier learned approaches — because that's what an implant's power budget actually
+affords. Full write-up, a conference-style paper, and a reproducible report live in
+the repository.</p>
+    </article>
+  </main>
+
+  <footer>
+    <p>Built with HTML &amp; CSS · Hosted on AWS S3 + CloudFront · IaC with Terraform</p>
+  </footer>
+</body>
+</html>
