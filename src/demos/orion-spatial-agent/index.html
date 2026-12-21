@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Agent run replay: orion-spatial-agent — Chris Neighbor</title>
+  <meta name="description" content="Replay real, unedited runs of an LLM agent answering spatial tissue-analysis questions through MCP tools, with every number in its replies checked against the tool outputs." />
+  <meta property="og:title" content="Agent run replay: orion-spatial-agent" />
+  <meta property="og:description" content="Replay real, unedited runs of an LLM agent answering spatial tissue-analysis questions through MCP tools, with every number in its replies checked against the tool outputs." />
+  <meta property="og:type" content="website" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../styles.css" />
+  <link rel="stylesheet" href="replay.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../../index.html#about">About</a>
+      <a href="../../index.html#projects">Projects</a>
+      <a href="../../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="replay">
+    <p class="section-eyebrow">Demo · orion-spatial-agent</p>
+    <h1 class="article-title">Agent run replay</h1>
+    <p class="replay-intro">
+      Real runs from the evaluation, replayed step by step: the question, every tool call the agent made with what the tool returned, and its reply. Nothing is edited; long tool outputs are cut for display. Every number in a reply is marked by what the grounding check found.
+    </p>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/orion-spatial-agent" class="project-link" target="_blank" rel="noopener">Code &amp; results on GitHub →</a>
+      <a href="../../writing/orion-spatial-agent.html" class="project-link project-link--secondary">Read the write-up →</a>
+    </div>
+
+    <div class="replay-layout">
+      <aside class="replay-picker" aria-label="Choose a run">
+        <p class="picker-group">What it gets right</p>
+        <div class="picker-list" data-group="0"></div>
+        <p class="picker-group">Questions the tools can't answer</p>
+        <div class="picker-list" data-group="1"></div>
+      </aside>
+
+      <section class="replay-stage" aria-live="polite">
+        <header class="stage-head">
+          <div>
+            <h2 class="stage-title" id="stage-title"></h2>
+            <p class="stage-meta" id="stage-meta"></p>
+          </div>
+          <div class="stage-controls">
+            <button type="button" class="ctl" id="btn-replay">Replay</button>
+            <button type="button" class="ctl" id="btn-step">Next step</button>
+            <button type="button" class="ctl" id="btn-all">Show all</button>
+          </div>
+        </header>
+        <p class="stage-note" id="stage-note"></p>
+        <ol class="timeline" id="timeline"></ol>
+      </section>
+    </div>
+
+    <section class="legend" aria-label="How numbers in replies are marked">
+      <h2>How numbers in replies are marked</h2>
+      <ul>
+        <li><span class="num num--traced">0.358</span> <strong>traced:</strong> a tool output, tool input or the question contains this value at the precision written. Hover it to see which tool call.</li>
+        <li><span class="num num--derivable">394,636</span> <strong>derivable:</strong> not returned by any tool, but one arithmetic step from values that were (a sum, difference, product or ratio), and specific enough that a random number would rarely match.</li>
+        <li><span class="num num--chance">64%</span> <strong>could be chance:</strong> one step from tool values, but random numbers of the same size and precision often match too, so it can't be told apart from a guess. The chance test samples per occurrence, so a repeated number can land in either of these two classes.</li>
+        <li><span class="num num--unexplained">n.nn</span> <strong>unexplained:</strong> no match at all; the sign of a made-up number. None of the 590 evaluation runs had one.</li>
+        <li>Integers 0–10 and ordinals aren't checked and stay unmarked.</li>
+      </ul>
+      <p>The marks come from the same code that scores the evaluation (<code>scripts/export_demo_runs.py</code> in the repository).</p>
+    </section>
+  </main>
+
+  <script src="runs.js"></script>
+  <script src="replay.js"></script>
+</body>
+</html>
