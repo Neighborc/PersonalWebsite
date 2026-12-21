@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gateway session replay: sentinel-gateway — Chris Neighbor</title>
+  <meta name="description" content="Replay a real, recorded session of an async LLM gateway: SSE chunks at their recorded arrival times, a semantic cache hit on a reworded prompt, intent routing to grounded retrieval, and a sandbox that refuses code." />
+  <meta property="og:title" content="Gateway session replay: sentinel-gateway" />
+  <meta property="og:description" content="Replay a real, recorded session of an async LLM gateway: SSE chunks at their recorded arrival times, a semantic cache hit on a reworded prompt, intent routing to grounded retrieval, and a sandbox that refuses code." />
+  <meta property="og:type" content="website" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../styles.css" />
+  <link rel="stylesheet" href="gateway.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../../index.html#about">About</a>
+      <a href="../../index.html#projects">Projects</a>
+      <a href="../../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="gw">
+    <p class="section-eyebrow">Demo · sentinel-gateway</p>
+    <h1 class="article-title">Gateway session replay</h1>
+    <p class="gw-intro">
+      One real session against the gateway, recorded on a laptop and replayed here: every request body, every server-sent event (SSE) chunk at the time it arrived, and what the gateway did with the request (cache lookup, route, timing). The page makes no network calls; it plays back the recording.
+    </p>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/sentinel-gateway" class="project-link" target="_blank" rel="noopener">Code on GitHub →</a>
+      <a href="../../index.html#projects" class="project-link project-link--secondary">Back to projects →</a>
+    </div>
+
+    <section class="honesty" aria-labelledby="honesty-title">
+      <h2 id="honesty-title">The model is a mock</h2>
+      <div class="honesty-grid">
+        <div>
+          <h3>Real</h3>
+          <ul id="honesty-real"></ul>
+        </div>
+        <div>
+          <h3>Mocked</h3>
+          <ul id="honesty-mock"></ul>
+        </div>
+        <div>
+          <h3>Recomputed or not shown</h3>
+          <ul id="honesty-derived"></ul>
+        </div>
+      </div>
+    </section>
+
+    <div class="gw-layout">
+      <aside class="gw-picker" aria-label="Choose a request">
+        <p class="picker-group">Streaming and the semantic cache</p>
+        <div class="picker-list" data-group="0"></div>
+        <p class="picker-group">Intent routing</p>
+        <div class="picker-list" data-group="1"></div>
+      </aside>
+
+      <section class="gw-stage" aria-labelledby="stage-title">
+        <header class="stage-head">
+          <div class="stage-heading">
+            <h2 class="stage-title" id="stage-title"></h2>
+            <p class="stage-meta" id="stage-meta"></p>
+          </div>
+          <div class="stage-controls">
+            <button type="button" class="ctl" id="btn-replay">Replay</button>
+            <button type="button" class="ctl" id="btn-instant">Show instantly</button>
+            <label class="ctl-speed">Speed
+              <select id="speed" class="ctl">
+                <option value="1">1× (real time)</option>
+                <option value="0.5">½×</option>
+                <option value="0.25">¼×</option>
+                <option value="0.1" selected>1/10×</option>
+                <option value="0.05">1/20×</option>
+              </select>
+            </label>
+          </div>
+        </header>
+        <p class="stage-note" id="stage-note"></p>
+
+        <div class="stage-grid">
+          <div class="client-col">
+            <h3 class="panel-label">Request <span class="panel-sub">POST /v1/gateway/chat</span></h3>
+            <pre class="req" id="req"></pre>
+
+            <h3 class="panel-label">Stream as received
+              <span class="clock" id="clock" aria-hidden="true"></span>
+            </h3>
+            <div class="out" id="out"></div>
+            <p class="out-caption" id="out-caption"></p>
+            <div class="rendered" id="rendered" hidden>
+              <h3 class="panel-label">Rendered as Markdown</h3>
+              <div class="md" id="md"></div>
+            </div>
+
+            <h3 class="panel-label" id="chart-title">Chunk arrival</h3>
+            <div class="chart" id="chart" role="img"></div>
+            <p class="chart-legend" id="chart-legend">
+              <span><span class="lg-tick" aria-hidden="true"></span> content chunk</span>
+              <span><span class="lg-stop" aria-hidden="true"></span> final frame (<code>finish_reason: stop</code>)</span>
+              <span><span class="lg-done" aria-hidden="true"></span> <code>[DONE]</code></span></p>
+          </div>
+
+          <div class="meta-col">
+            <h3 class="panel-label">What the gateway did</h3>
+            <dl class="facts" id="facts"></dl>
+            <details class="raw">
+              <summary>Response headers</summary>
+              <pre id="headers"></pre>
+            </details>
+            <details class="raw">
+              <summary>Raw SSE frames with arrival times</summary>
+              <pre id="frames"></pre>
+            </details>
+          </div>
+        </div>
+        <p class="sr-only" id="status" aria-live="polite"></p>
+      </section>
+    </div>
+
+    <section class="about-rec" aria-labelledby="about-title">
+      <h2 id="about-title">About this recording</h2>
+      <ul id="about-list"></ul>
+    </section>
+  </main>
+
+  <script src="session.js"></script>
+  <script src="gateway.js"></script>
+</body>
+</html>

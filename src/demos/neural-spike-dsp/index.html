@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spike-detection explorer: neural-spike-dsp — Chris Neighbor</title>
+  <meta name="description" content="Run two on-chip-style spike detectors in the browser on a synthetic intracortical recording with known spike times, move the threshold and watch hits, false alarms and misses change." />
+  <meta property="og:title" content="Spike-detection explorer: neural-spike-dsp" />
+  <meta property="og:description" content="Run two on-chip-style spike detectors in the browser on a synthetic intracortical recording with known spike times, move the threshold and watch hits, false alarms and misses change." />
+  <meta property="og:type" content="website" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../styles.css" />
+  <link rel="stylesheet" href="explorer.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../../index.html#about">About</a>
+      <a href="../../index.html#projects">Projects</a>
+      <a href="../../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="explorer">
+    <p class="section-eyebrow">Demo · neural-spike-dsp</p>
+    <h1 class="article-title">Spike-detection explorer</h1>
+    <p class="explorer-intro">
+      Two of the project's on-chip-style detectors, running in your browser on a <strong>synthetic</strong> recording whose spike times are known exactly. Move the threshold and the detector re-runs on the whole recording; every detection is scored against the ground truth with the repository's own matching rule. The code is a line-by-line port of the Python, checked against it (see below).
+    </p>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/neural-spike-dsp" class="project-link" target="_blank" rel="noopener">Code &amp; results on GitHub →</a>
+      <a href="../../writing/neural-spike-dsp.html" class="project-link project-link--secondary">Read the write-up →</a>
+    </div>
+
+    <div class="tabs" role="tablist" aria-label="Recording">
+      <button type="button" role="tab" class="tab" id="tab-synth" aria-selected="true" aria-controls="panel">Synthetic · ground truth</button>
+      <button type="button" role="tab" class="tab" id="tab-real" aria-selected="false" aria-controls="panel" tabindex="-1">Real Neuropixels · no ground truth</button>
+    </div>
+
+    <section class="panel" id="panel" role="tabpanel" aria-labelledby="tab-synth">
+      <p class="panel-note" id="panel-note"></p>
+
+      <div class="controls">
+        <fieldset class="ctl-group" id="snr-group">
+          <legend>SNR (peak / noise RMS)</legend>
+          <div class="seg" id="snr-buttons"></div>
+        </fieldset>
+        <fieldset class="ctl-group">
+          <legend>Detector</legend>
+          <div class="seg" id="det-buttons">
+            <button type="button" class="seg-btn" data-det="threshold" aria-pressed="true">Amplitude threshold (MAD)</button>
+            <button type="button" class="seg-btn" data-det="NEO" aria-pressed="false">NEO (energy operator)</button>
+          </div>
+        </fieldset>
+        <div class="ctl-group slider-group">
+          <label for="thr" class="ctl-label"><span id="thr-name">Threshold multiplier k</span> <output id="thr-out" for="thr">3.5</output></label>
+          <div class="slider-wrap">
+            <input type="range" id="thr" min="2" max="7" step="0.1" value="3.5" aria-describedby="thr-desc" />
+            <div class="slider-mark" id="frozen-mark" aria-hidden="true"><span class="slider-mark-tick"></span><span class="slider-mark-label" id="frozen-label"></span></div>
+          </div>
+          <p class="ctl-desc" id="thr-desc"></p>
+          <button type="button" class="ctl" id="btn-frozen">Reset to frozen value</button>
+        </div>
+      </div>
+
+      <div class="stats" id="stats" aria-live="polite"></div>
+      <p class="bench" id="bench"></p>
+
+      <div class="chart-head">
+        <div class="legend-row" id="legend" aria-label="Legend"></div>
+        <div class="window-ctls">
+          <label class="ctl-inline">Window
+            <select id="zoom">
+              <option value="20">20 ms</option>
+              <option value="50">50 ms</option>
+              <option value="100">100 ms</option>
+              <option value="250" selected>250 ms</option>
+              <option value="500">500 ms</option>
+            </select>
+          </label>
+          <button type="button" class="ctl" id="btn-prev" aria-label="Earlier">◀</button>
+          <button type="button" class="ctl" id="btn-next" aria-label="Later">▶</button>
+          <button type="button" class="ctl" id="btn-miss">Next miss</button>
+          <button type="button" class="ctl" id="btn-fa">Next false alarm</button>
+        </div>
+      </div>
+      <div class="chart-box">
+        <canvas id="trace" role="img" aria-label="Band-passed trace with ground-truth spikes and detections"></canvas>
+      </div>
+      <label class="pan-label" for="pan">Position in recording <output id="pan-out" for="pan"></output></label>
+      <input type="range" id="pan" min="0" max="1000" step="1" value="0" />
+      <canvas id="overview" class="overview" aria-hidden="true"></canvas>
+      <p class="chart-hint" id="chart-hint"></p>
+    </section>
+
+    <section class="notes" aria-label="How it works">
+      <h2>What is computed here</h2>
+      <ul id="notes-list"></ul>
+      <p class="port-check" id="port-check">Checking the browser port against the Python reference…</p>
+    </section>
+  </main>
+
+  <script src="demo-data.js"></script>
+  <script src="spikedsp.js"></script>
+  <script src="explorer.js"></script>
+</body>
+</html>

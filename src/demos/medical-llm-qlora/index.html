@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MedQA question browser: medical-llm-qlora — Chris Neighbor</title>
+  <meta name="description" content="Browse all 1,273 held-out MedQA-USMLE questions and see, for each, the answer probabilities of Qwen2.5-7B-Instruct before and after a biomedical QLoRA fine-tune." />
+  <meta property="og:title" content="MedQA question browser: base vs fine-tuned" />
+  <meta property="og:description" content="Browse all 1,273 held-out MedQA-USMLE questions and see, for each, the answer probabilities of Qwen2.5-7B-Instruct before and after a biomedical QLoRA fine-tune." />
+  <meta property="og:type" content="website" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../styles.css" />
+  <link rel="stylesheet" href="browser.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../../index.html#about">About</a>
+      <a href="../../index.html#projects">Projects</a>
+      <a href="../../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="qbrowser">
+    <p class="section-eyebrow">Demo · domain-llm-qlora</p>
+    <h1 class="article-title">MedQA question browser: base vs fine-tuned</h1>
+    <p class="qb-intro">
+      Every question in the held-out MedQA-USMLE 4-option test set, with what two models made of it: <strong>Qwen2.5-7B-Instruct</strong> (the base) and the same model with a <strong>biomedical QLoRA adapter</strong> trained on MedMCQA and PubMedQA. Both run 4-bit and 0-shot. For each answer letter you see the probability the model gave it, renormalized over the four letters; the prediction is the most probable letter. These are the saved evaluation records, unedited; nothing runs a model in your browser.
+    </p>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/domain-llm-qlora" class="project-link" target="_blank" rel="noopener">Code &amp; results on GitHub →</a>
+      <a href="../../writing/medical-llm-qlora.html" class="project-link project-link--secondary">Read the write-up →</a>
+    </div>
+
+    <p class="qb-headline" id="qb-headline"></p>
+
+    <div class="qb-controls">
+      <div class="qb-filters" role="group" aria-label="Filter questions by how the fine-tune changed them" id="qb-filters"></div>
+      <label class="qb-search">
+        <span class="qb-search-label">Search question text or #id</span>
+        <input type="search" id="qb-search" placeholder="e.g. pericarditis, #18" autocomplete="off" />
+      </label>
+    </div>
+
+    <div class="qb-layout">
+      <aside class="qb-list-wrap" aria-label="Questions">
+        <p class="qb-count" id="qb-count" aria-live="polite"></p>
+        <div class="qb-list" id="qb-list"></div>
+        <button type="button" class="ctl qb-more" id="qb-more" hidden>Show more</button>
+      </aside>
+
+      <article class="qb-detail" id="qb-detail" aria-live="polite" tabindex="-1">
+        <header class="qb-detail-head">
+          <div>
+            <h2 class="qb-detail-title" id="qb-title"></h2>
+            <p class="qb-detail-meta" id="qb-meta"></p>
+          </div>
+          <div class="qb-nav">
+            <button type="button" class="ctl" id="qb-prev">← Previous</button>
+            <button type="button" class="ctl" id="qb-next">Next →</button>
+          </div>
+        </header>
+        <p class="qb-stem" id="qb-stem"></p>
+        <ol class="qb-options" id="qb-options"></ol>
+        <dl class="qb-verdict" id="qb-verdict"></dl>
+      </article>
+    </div>
+
+    <section class="qb-calib" aria-labelledby="calib-title">
+      <h2 id="calib-title">How far can you trust a confident answer?</h2>
+      <p>
+        Pick a confidence threshold. The table counts the answers each model gave with at least that much probability on its chosen letter, and how many of those were right. For a well-calibrated model, accuracy among these answers should roughly match their mean confidence.
+      </p>
+      <div class="calib-slider">
+        <label for="calib-t">Confidence at least <output id="calib-t-out" for="calib-t"></output></label>
+        <input type="range" id="calib-t" min="0.25" max="0.99" step="0.01" value="0.9" />
+      </div>
+      <div class="calib-table-wrap">
+        <table class="calib-table">
+          <thead>
+            <tr><th scope="col">Model</th><th scope="col">Answers (of 1,273)</th><th scope="col">Mean confidence</th><th scope="col">Accuracy</th><th scope="col">Accuracy − confidence</th></tr>
+          </thead>
+          <tbody id="calib-body"></tbody>
+        </table>
+      </div>
+      <p class="calib-note" id="calib-note"></p>
+    </section>
+
+    <section class="qb-about" aria-labelledby="about-title">
+      <h2 id="about-title">About the data</h2>
+      <ul>
+        <li><strong>Questions:</strong> <a href="https://huggingface.co/datasets/GBaker/MedQA-USMLE-4-options" target="_blank" rel="noopener">MedQA-USMLE, 4 options</a>, test split (CC BY 4.0), from Jin et al. (2021), <em>What Disease does this Patient Have? A Large-scale Open Domain Question Answering Dataset from Medical Exams</em>, Applied Sciences 11(14):6421 (<a href="https://arxiv.org/abs/2009.13081" target="_blank" rel="noopener">arXiv:2009.13081</a>). Shown as in the dataset; “Step” is its <code>meta_info</code> field.</li>
+        <li><strong>Held out:</strong> no MedQA item was used for training or model selection. 13-gram overlap between the training mix and this test set was 0.0463%.</li>
+        <li><strong>Probabilities</strong> are rounded to 4 decimals for this page, so a few may not sum to exactly 100%. Predictions and correctness come from the unrounded records.</li>
+        <li id="tie-note"></li>
+        <li><strong>Not medical advice.</strong> This measures multiple-choice exam accuracy, not clinical reasoning; one training run, one seed.</li>
+      </ul>
+      <p>Data file generated by <code>scripts/export_demo.py</code> in the repository, which checks that every record's gold answer matches the dataset's and that the counts match <code>eval/results/stats.json</code>.</p>
+    </section>
+  </main>
+
+  <script src="medqa-data.js"></script>
+  <script src="browser.js"></script>
+</body>
+</html>

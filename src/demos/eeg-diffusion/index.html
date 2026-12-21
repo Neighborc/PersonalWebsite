@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EEG artifact-removal viewer: eeg-diffusion — Chris Neighbor</title>
+  <meta name="description" content="Compare a conditional diffusion model, a dilated-TCN regressor and a wavelet baseline removing ocular and muscle artifacts from held-out EEGdenoiseNet segments, across input SNRs." />
+  <meta property="og:title" content="EEG artifact-removal viewer: eeg-diffusion" />
+  <meta property="og:description" content="Compare a conditional diffusion model, a dilated-TCN regressor and a wavelet baseline removing ocular and muscle artifacts from held-out EEGdenoiseNet segments, across input SNRs." />
+  <meta property="og:type" content="website" />
+  <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Public+Sans:ital,wght@0,400;0,500;0,600;1,400&family=Karla:ital,wght@0,600;0,700;1,700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="../../styles.css" />
+  <link rel="stylesheet" href="viewer.css" />
+</head>
+<body>
+  <nav>
+    <a class="nav-name" href="../../index.html">Chris Neighbor</a>
+    <div class="nav-links">
+      <a href="../../index.html#about">About</a>
+      <a href="../../index.html#projects">Projects</a>
+      <a href="../../index.html#contact">Contact</a>
+    </div>
+  </nav>
+
+  <main class="viewer">
+    <p class="section-eyebrow">Demo · eeg-diffusion</p>
+    <h1 class="article-title">EEG artifact-removal viewer</h1>
+    <p class="viewer-intro">
+      Held-out test segments from EEGdenoiseNet, mixed with an ocular (EOG) or muscle (EMG) artifact at a chosen input SNR, then cleaned by three methods: a wavelet baseline, a supervised dilated-TCN regressor and a conditional diffusion model. Every trace is a saved model output from the benchmark run; nothing is computed in your browser except the drawing. Pick an example and compare each output with the clean ground truth.
+    </p>
+    <div class="project-links article-links">
+      <a href="https://github.com/Neighborc/eeg-diffusion" class="project-link" target="_blank" rel="noopener">Code &amp; results on GitHub →</a>
+      <a href="../../index.html#projects" class="project-link project-link--secondary">All projects →</a>
+    </div>
+
+    <div class="headline" id="headline" aria-live="polite"></div>
+
+    <div class="viewer-panel">
+      <div class="controls">
+        <div class="ctl-group" role="group" aria-labelledby="lbl-art">
+          <p class="ctl-label" id="lbl-art">Artifact</p>
+          <div class="ctl-row" id="ctl-artifact"></div>
+        </div>
+        <div class="ctl-group" role="group" aria-labelledby="lbl-snr">
+          <p class="ctl-label" id="lbl-snr">Input SNR</p>
+          <div class="ctl-row" id="ctl-snr"></div>
+        </div>
+        <div class="ctl-group" role="group" aria-labelledby="lbl-ex">
+          <p class="ctl-label" id="lbl-ex">Test example</p>
+          <div class="ctl-row" id="ctl-example"></div>
+        </div>
+        <div class="ctl-group" role="group" aria-labelledby="lbl-view">
+          <p class="ctl-label" id="lbl-view">View</p>
+          <div class="ctl-row" id="ctl-view"></div>
+        </div>
+      </div>
+
+      <div class="chart-head">
+        <h2 class="chart-title" id="chart-title"></h2>
+        <div class="series-toggles" id="ctl-series" role="group" aria-label="Show or hide traces"></div>
+      </div>
+      <div class="chart-wrap" id="chart-wrap">
+        <svg id="chart" role="img" aria-labelledby="chart-title chart-desc"></svg>
+        <p class="sr-only" id="chart-desc"></p>
+        <div class="readout" id="readout" hidden></div>
+      </div>
+      <p class="chart-note" id="chart-note"></p>
+
+      <h3 class="table-title">Error for this example, and the test-set mean at this SNR</h3>
+      <div class="table-scroll">
+        <table class="metrics" id="metrics">
+          <thead>
+            <tr>
+              <th scope="col" rowspan="2">Method</th>
+              <th scope="colgroup" colspan="3">This example</th>
+              <th scope="colgroup" colspan="3" id="th-mean">Test-set mean</th>
+            </tr>
+            <tr>
+              <th scope="col">RRMSE ↓</th><th scope="col">Spectral RRMSE ↓</th><th scope="col">CC ↑</th>
+              <th scope="col">RRMSE ↓ (± SD)</th><th scope="col">Spectral RRMSE ↓</th><th scope="col">CC ↑ (± SD)</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+      <p class="table-note" id="table-note"></p>
+    </div>
+
+    <section class="about" aria-labelledby="about-h">
+      <h2 id="about-h">About the data and how examples were chosen</h2>
+      <ul>
+        <li><strong>Split.</strong> The test set is the leakage-checked <em>grouped</em> split the project headlines: clean segments that correlate at |r| &gt; 0.9 are kept on the same side of the split, so no test segment correlates with any training segment at |r| &gt; 0.9 (after a 1 Hz high-pass). <span id="about-n"></span></li>
+        <li><strong>Examples.</strong> <span id="about-sel"></span> The choice uses no model output. The same clean/artifact pair is shown at every SNR; only the mixing weight changes.<span id="about-default"></span></li>
+        <li><strong>Outputs.</strong> Final-epoch weights (EMA for diffusion), one DDIM-50 sample per segment: the same samples that were scored in the benchmark. The export script re-ran the saved checkpoints on the full test grid and checked that the means match the saved results exactly before writing this page's data.</li>
+        <li><strong>Metrics</strong> (the repository's own code): temporal RRMSE = RMS(x̂ − x) / RMS(x); spectral RRMSE is the same ratio on Welch power spectra (256-sample windows); CC is the Pearson correlation with the clean trace. RRMSE and CC do not depend on amplitude scale.</li>
+        <li><strong>Amplitude.</strong> Each segment is shown divided by the standard deviation of its clean trace, so the clean EEG looks the same at every SNR and the artifact grows as SNR drops. SNR follows EEGdenoiseNet: 10·log10(RMS(clean) / RMS(artifact)). Models were trained on SNRs from −7 to +2 dB.</li>
+        <li><strong>Limits.</strong> One training seed per model; eight examples cannot show the spread of 464. Use the test-set means for comparisons, not a single trace.</li>
+      </ul>
+      <p class="cite">
+        Data: Zhang H., Zhao M., Wei C., Mantini D., Li Z., Liu Q. “EEGdenoiseNet: a benchmark dataset for deep learning solutions of EEG denoising.” <em>J. Neural Eng.</em> 18 (2021) 056057. <a href="https://github.com/ncclabsustech/EEGdenoiseNet" target="_blank" rel="noopener">github.com/ncclabsustech/EEGdenoiseNet</a>, MIT License, © 2020 ncclabsustech (the full notice is in <code>demo-data.js</code>). The demo data is written by <code>scripts/export_demo.py</code> in the repository.
+      </p>
+    </section>
+  </main>
+
+  <script src="demo-data.js"></script>
+  <script src="viewer.js"></script>
+</body>
+</html>
